@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Intelligent Drone Fleet Management System</title>
+    <!-- Leaflet CSS for Map -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background: #f4f6f9; }
+        h1 { color: #1f2937; }
+        .container { display: flex; gap: 20px; }
+        .panel { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); flex: 1; }
+        #map { height: 400px; border-radius: 6px; }
+        .telemetry-item { background: #eef2f7; padding: 10px; margin-bottom: 10px; border-radius: 5px; }
+        .control-group { margin-top: 15px; }
+        select, input, button { padding: 8px; margin-right: 5px; margin-bottom: 10px; }
+        button { background: #2563eb; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        button:hover { background: #1d4ed8; }
+    </style>
+</head>
+<body>
+
+    <h1>Intelligent Drone Fleet Management System</h1>
+
+    <div class="container">
+        <!-- Telemetry & Controls Panel -->
+        <div class="panel">
+            <h3>Live Fleet Telemetry</h3>
+            <div id="telemetry-list">Loading telemetry...</div>
+
+            <h3 class="control-group">Assign New Mission</h3>
+            <div class="control-group">
+                <select id="drone-select">
+                    <option value="Drone_01">Drone 01</option>
+                    <option value="Drone_02">Drone 02</option>
+                </select>
+                <input type="text" id="destination-input" placeholder="Destination (e.g. thane, sanpada)">
+                <button id="deploy-btn">Deploy Drone</button>
+            </div>
+        </div>
+
+        <!-- Map Panel -->
+        <div class="panel">
+            <h3>Real-Time Map Tracking</h3>
+            <div id="map"></div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Initialize Map centered around Mumbai region
+        const map = L.map('map').setView([19.0760, 72.8777], 11);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19,
+        }).addTo(map);
+
+        const markers = {};
+
+        // Fetch telemetry and update UI & Map markers every 1 second
+        function updateTelemetry() {
+            fetch('/api/telemetry')
+                .then(response => response.json())
+                .then(data => {
+                    let telemetryHtml = '';
+                    for (const [droneId, info] of Object.entries(data)) {
+                        telemetryHtml += `
+                            <div class="telemetry-item">
+                                <strong>${droneId}</strong><br>
+                                Status: ${info.status} | Battery: ${info.battery.toFixed(1)}%<br>
+                                Speed: ${info.speed} km/h | Mission: ${info.mission}<br>
+                                GPS: [${info.lat.toFixed(4)}, ${info.lon.toFixed(4)}]
+                            </div>
+                        `;
+
+                        // Update or create Map Marker
+                        if (markers[droneId]) {
+                            markers[droneId].setLatLng([info.lat, info.lon]);
+                            markers[droneId].bindPopup(`<b>${droneId}</b><br>Status: ${info.status}<br>Battery: ${info.battery.toFixed(1)}%`);
+                        } else {
+                            markers[droneId] = L.marker([info.lat, info.lon]).addTo(map)
+                                .bindPopup(`<b>${droneId}</b><br>Status: ${info.status}`);
+                        }
+                    }
+                    document.getElementById('telemetry-list').innerHTML = telemetryHtml;
+                });
+        }
+
+        setInterval(updateTelemetry, 1000);
+        updateTelemetry();
+
+        // Handle Deploy Button Click
+        document.getElementById('deploy-btn').addEventListener('click', function() {
+            const droneId = document.getElementById('drone-select').value;
+            const destination = document.getElementById('destination-input').value;
+
+            fetch('/api/deploy', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ drone_id: droneId, destination: destination })
+            })
+            .then(response => response.json())
+            .then(result => {
+                if(result.success) {
+                    alert(`Mission accepted! ${droneId} deployed to ${destination}.`);
+                } else {
+                    alert(`Deployment failed: Check destination name (try 'thane', 'navi mumbai', 'sanpada').`);
+                }
+            });
+        });
+    </script>
+</body>
+</html>
